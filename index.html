@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Kids Puzzle Fun</title>
+
+<style>
+body{
+    font-family:'Comic Sans MS',sans-serif;
+    background:#87CEEB;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    margin:0;
+    padding:15px;
+    touch-action:none;
+}
+
+h1{color:#fff;text-shadow:2px 2px 4px rgba(0,0,0,0.3);}
+
+#level-indicator{
+    background:#fff;
+    padding:8px 20px;
+    border-radius:20px;
+    font-weight:bold;
+    margin:10px;
+}
+
+#board{
+    width:300px;
+    height:300px;
+    background:#fff;
+    border:8px solid #FF69B4;
+    border-radius:15px;
+    position:relative;
+    overflow:hidden;
+}
+
+.hint-bg{
+    width:100%;
+    height:100%;
+    opacity:0.25;
+    background-size:300px 300px;
+}
+
+#pieces-box{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:10px;
+    width:340px;
+    min-height:200px;
+    margin-top:20px;
+}
+
+.piece{
+    width:180px;
+    height:180px;
+    background-size:300px 300px;
+    cursor:grab;
+    filter:drop-shadow(3px 5px 4px rgba(0,0,0,0.4));
+}
+
+.piece.locked{cursor:default;filter:none;}
+
+#message-area{
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    position:absolute;
+    top:40%;
+    background:#fff;
+    padding:20px;
+    border-radius:20px;
+}
+
+button{
+    padding:12px 25px;
+    font-size:18px;
+    border:none;
+    border-radius:20px;
+    background:#FF8C00;
+    color:#fff;
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧩 Puzzle Fun!</h1>
+<div id="level-indicator">Level 1 / 20</div>
+<div id="board"></div>
+<div id="pieces-box"></div>
+
+<div id="message-area">
+<div style="font-size:28px;color:green;font-weight:bold;">🎉 Great Job! 🎉</div>
+<br>
+<button onclick="nextLevel()">Next Level ➡️</button>
+</div>
+
+<script>
+const board=document.getElementById('board');
+const piecesBox=document.getElementById('pieces-box');
+const messageArea=document.getElementById('message-area');
+const levelIndicator=document.getElementById('level-indicator');
+
+const emojis=[
+'🍎','🍌','🍉','🍇','🍓',
+'🥕','🌽','🥦','🍅','🍆',
+'🐶','🐱','🦁','🐼','🐸',
+'🚗','🚀','⚽','🎈','🧸'
+];
+
+let currentLevel=0;
+let lockedCount=0;
+let activePiece=null,offsetX=0,offsetY=0;
+
+// 🔊 Clap Sound
+const clapSound=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+
+function generateImage(emoji){
+    const canvas=document.createElement('canvas');
+    canvas.width=300;
+    canvas.height=300;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle="#FFFACD";
+    ctx.fillRect(0,0,300,300);
+    ctx.font="200px Arial";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText(emoji,150,165);
+    return canvas.toDataURL();
+}
+
+function loadLevel(){
+    board.innerHTML='';
+    piecesBox.innerHTML='';
+    messageArea.style.display='none';
+    lockedCount=0;
+
+    levelIndicator.innerText=`Level ${currentLevel+1} / 20`;
+
+    const img=generateImage(emojis[currentLevel]);
+
+    const hint=document.createElement('div');
+    hint.className='hint-bg';
+    hint.style.backgroundImage=`url(${img})`;
+    board.appendChild(hint);
+
+    const easy=currentLevel<5;
+    const pieceCount=easy?2:4;
+
+    for(let i=0;i<pieceCount;i++){
+        const piece=document.createElement('div');
+        piece.className='piece';
+        piece.dataset.index=i;
+        piece.style.backgroundImage=`url(${img})`;
+
+        if(easy){
+            piece.style.width="300px";
+            piece.style.height="150px";
+            piece.style.backgroundPosition=`0px ${i===0?0:-150}px`;
+            piece.targetX=0;
+            piece.targetY=i===0?0:150;
+        }else{
+            const positions=[
+                {x:0,y:0,bx:0,by:0},
+                {x:150,y:0,bx:-150,by:0},
+                {x:0,y:150,bx:0,by:-150},
+                {x:150,y:150,bx:-150,by:-150}
+            ];
+            piece.style.width="150px";
+            piece.style.height="150px";
+            piece.style.backgroundPosition=`${positions[i].bx}px ${positions[i].by}px`;
+            piece.targetX=positions[i].x;
+            piece.targetY=positions[i].y;
+        }
+
+        piece.addEventListener('pointerdown',startDrag);
+        piecesBox.appendChild(piece);
+    }
+}
+
+function startDrag(e){
+    if(e.target.classList.contains('locked'))return;
+    activePiece=e.target;
+    const rect=activePiece.getBoundingClientRect();
+    offsetX=e.clientX-rect.left;
+    offsetY=e.clientY-rect.top;
+    activePiece.style.position='absolute';
+    activePiece.style.left=rect.left+'px';
+    activePiece.style.top=rect.top+'px';
+    document.body.appendChild(activePiece);
+    document.addEventListener('pointermove',drag);
+    document.addEventListener('pointerup',stopDrag);
+}
+
+function drag(e){
+    if(!activePiece)return;
+    activePiece.style.left=(e.clientX-offsetX)+'px';
+    activePiece.style.top=(e.clientY-offsetY)+'px';
+}
+
+function stopDrag(){
+    if(!activePiece)return;
+    document.removeEventListener('pointermove',drag);
+    document.removeEventListener('pointerup',stopDrag);
+
+    const boardRect=board.getBoundingClientRect();
+    const pieceRect=activePiece.getBoundingClientRect();
+
+    const relX=pieceRect.left-boardRect.left;
+    const relY=pieceRect.top-boardRect.top;
+
+    if(Math.hypot(relX-activePiece.targetX,relY-activePiece.targetY)<50){
+        board.appendChild(activePiece);
+        activePiece.style.left=activePiece.targetX+'px';
+        activePiece.style.top=activePiece.targetY+'px';
+        activePiece.classList.add('locked');
+        lockedCount++;
+        checkWin();
+    }else{
+        piecesBox.appendChild(activePiece);
+        activePiece.style.position='relative';
+        activePiece.style.left='';
+        activePiece.style.top='';
+    }
+    activePiece=null;
+}
+
+function checkWin(){
+    const needed=currentLevel<5?2:4;
+    if(lockedCount===needed){
+        clapSound.play();
+        messageArea.style.display='flex';
+    }
+}
+
+function nextLevel(){
+    currentLevel++;
+    if(currentLevel>=20)currentLevel=0;
+    loadLevel();
+}
+
+loadLevel();
+</script>
+</body>
+</html>
